@@ -108,7 +108,8 @@ private:
 		UINT rectSize[2];
 		UINT measureLuminance;
 		UINT fixVpColors;
-		UINT padding[2];
+		UINT inputHlg;
+		UINT padding;
 	};
 	struct HdrResolveConstants_t { // must match cbuffer ResolveConstants in cs_hdr_resolve.hlsl
 		float frameTime;
@@ -117,7 +118,8 @@ private:
 		float peakFraction;
 		float windowTime;
 		float peakFloor;
-		float padding[2];
+		float sdrWhiteNits;
+		float padding;
 	};
 	const wchar_t* m_strCorrection = nullptr;
 

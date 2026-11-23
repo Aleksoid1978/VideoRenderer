@@ -55,6 +55,7 @@ enum :int {
 	SHADER_CONVERT_NONE = 0,
 	SHADER_CONVERT_TO_SDR,
 	SHADER_CONVERT_TO_PQ,
+	SHADER_CONVERT_TO_PQ_FOR_SDR,
 };
 
 HRESULT CompileShader(const std::string& srcCode, const D3D_SHADER_MACRO* pDefines, LPCSTR pTarget, ID3DBlob** ppCode);

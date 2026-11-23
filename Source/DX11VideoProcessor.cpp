@@ -924,6 +924,9 @@ float CDX11VideoProcessor::GetSdrToneMappingPeak() const
 UINT CDX11VideoProcessor::GetSdrConversionShader(bool measured)
 {
 	if (m_srcExFmt.VideoTransferFunction == MFVideoTransFunc_HLG && !m_bVPUseRTXVideoHDR) {
+		if (measured) {
+			return IDF_PS_11_FIXCONVERT_PQ_TO_SDR_TM_MEASURED;
+		}
 		return UseSdrToneMappingShader() ? IDF_PS_11_FIXCONVERT_HLG_TO_SDR_TM : IDF_PS_11_FIXCONVERT_HLG_TO_SDR;
 	}
 
@@ -1099,17 +1102,19 @@ HRESULT CDX11VideoProcessor::MeasureHdrPeak(const Tex2D_t& tex, const CRect& rec
 	frameTime = std::clamp(frameTime, 1.0f / 120.0f, 0.1f);
 
 	const bool skiv = MeasureSkivLuminance();
+	const bool vpHlg = skiv && m_D3D11VP.IsReady() && m_srcExFmt.VideoTransferFunction == MFVideoTransFunc_HLG;
 	const HdrMeasureConstants_t measureConstants = {
 		{ static_cast<UINT>(r.left), static_cast<UINT>(r.top) },
 		{ static_cast<UINT>(r.Width()), static_cast<UINT>(r.Height()) },
-		skiv, skiv && m_D3D11VP.IsReady() && !m_D3D11VP.IsPqSupported(), {}
+		skiv, skiv && m_D3D11VP.IsReady() && (vpHlg || !m_D3D11VP.IsPqSupported()), vpHlg, 0
 	};
 	// the peak is the mean of the frame peaks over the window, restarted at a scene change if
 	// that is wanted.  madVR never restarts it, so off is what matches madVR.
 	const HdrResolveConstants_t resolveConstants = {
 		frameTime, kHdrReleaseSeconds, m_bSdrPeakSceneCuts ? kHdrSceneCutPQ : kHdrNoSceneCutPQ,
 		skiv ? 0.0006f : kHdrPeakFraction,
-		m_iSdrPeakWindowMs / 1000.0f, static_cast<float>(m_iSdrPeakFloorNits)
+		m_iSdrPeakWindowMs / 1000.0f, static_cast<float>(m_iSdrPeakFloorNits),
+		skiv && m_iSdrToneMappingCurve == SDRCurve_SKIVAutoTone ? static_cast<float>(EffectiveSdrDisplayNits()) : 0.0f, 0.0f
 	};
 	m_pDeviceContext->UpdateSubresource(m_pHdrMeasureConstants, 0, nullptr, &measureConstants, 0, 0);
 	m_pDeviceContext->UpdateSubresource(m_pHdrResolveConstants, 0, nullptr, &resolveConstants, 0, 0);
@@ -1173,7 +1178,11 @@ void CDX11VideoProcessor::ReadHdrMeasureStats()
 
 void CDX11VideoProcessor::SetShaderLuminanceParams()
 {
-	FLOAT cbuffer[4] = { 10000.0f / EffectiveSdrDisplayNits(), GetSdrToneMappingPeak(), static_cast<float>(m_iSdrToneMappingCurve), 0 };
+	// Bit 0 selects the measured peak. Bit 1 says the measured correction pass
+	// receives HLG from the video processor instead of PQ.
+	const bool vpHlg = m_bSdrMeasureActive && m_D3D11VP.IsReady() && m_srcExFmt.VideoTransferFunction == MFVideoTransFunc_HLG;
+	const FLOAT flags = (m_bSdrMeasurePeak ? 1.0f : 0.0f) + (vpHlg ? 2.0f : 0.0f);
+	FLOAT cbuffer[4] = { 10000.0f / EffectiveSdrDisplayNits(), GetSdrToneMappingPeak(), static_cast<float>(m_iSdrToneMappingCurve), flags };
 
 	if (m_pCorrectionConstants) {
 		m_pDeviceContext->UpdateSubresource(m_pCorrectionConstants, 0, nullptr, &cbuffer, 0, 0);
@@ -2241,7 +2250,8 @@ BOOL CDX11VideoProcessor::InitMediaType(const CMediaType* pmt)
 			if (m_srcExFmt.VideoTransferFunction == MFVideoTransFunc_2084 && !(m_bHdrPassthroughSupport && (m_bHdrPassthrough || m_bHdrLocalToneMapping)) && m_bConvertToSdr) {
 				if (UseSdrToneMappingShader()) {
 					// The original Fixed curve uses its own shader.
-					m_bSdrMeasureActive = m_bSdrMeasurePeak && HdrMeasureSupported() && SUCCEEDED(InitHdrMeasure());
+					m_bSdrMeasureActive = (m_bSdrMeasurePeak || m_iSdrToneMappingCurve == SDRCurve_SKIVAutoTone)
+						&& SUCCEEDED(InitHdrMeasure());
 					if (m_bSdrMeasureActive) {
 						m_strCorrection = L"PQ to SDR, tone mapped, measured";
 					} else {
@@ -2258,8 +2268,11 @@ BOOL CDX11VideoProcessor::InitMediaType(const CMediaType* pmt)
 					m_strCorrection = L"HLG to PQ";
 				}
 				else if (m_bConvertToSdr) {
-					resId = GetSdrConversionShader(false);
-					if (UseSdrToneMappingShader()) {
+					m_bSdrMeasureActive = m_iSdrToneMappingCurve == SDRCurve_SKIVAutoTone && SUCCEEDED(InitHdrMeasure());
+					resId = GetSdrConversionShader(m_bSdrMeasureActive);
+					if (m_bSdrMeasureActive) {
+						m_strCorrection = L"HLG to SDR, tone mapped, measured";
+					} else if (UseSdrToneMappingShader()) {
 						// HLG white is 1000 nits, which is what the peak falls back to without MaxCLL.
 						// Measuring each frame is not offered here, since the histogram reads PQ.
 						m_strCorrection = L"HLG to SDR, tone mapped";
@@ -2292,19 +2305,24 @@ BOOL CDX11VideoProcessor::InitMediaType(const CMediaType* pmt)
 	// Tex Video Processor
 	if (FAILED(hr) && FmtParams.DX11Format != DXGI_FORMAT_UNKNOWN) {
 		m_bVPUseRTXVideoHDR = false;
-		if (m_bSdrMeasurePeak && m_iSdrToneMappingCurve != SDRCurve_Default &&
-			m_bConvertToSdr && m_srcExFmt.VideoTransferFunction == MFVideoTransFunc_2084 && !m_Dovi.bValid &&
+		const bool autoTone = m_iSdrToneMappingCurve == SDRCurve_SKIVAutoTone;
+		const bool measurePq = m_bSdrMeasurePeak && m_iSdrToneMappingCurve != SDRCurve_Default &&
+			m_srcExFmt.VideoTransferFunction == MFVideoTransFunc_2084 && !m_Dovi.bValid;
+		if ((measurePq || (autoTone && SourceIsHDR())) && m_bConvertToSdr &&
 			!(m_bHdrPassthroughSupport && (m_bHdrPassthrough || m_bHdrLocalToneMapping)) &&
 			SUCCEEDED(InitHdrMeasure())) {
 			m_bSdrMeasureActive = SUCCEEDED(CreatePShaderFromResource(&m_pPSCorrection, IDF_PS_11_CONVERT_PQ_TO_SDR_TM_MEASURED));
 			if (m_bSdrMeasureActive) {
-				m_strCorrection = L"PQ to SDR, tone mapped, measured";
+				m_strCorrection = L"HDR to SDR, tone mapped, measured";
 			}
 		}
 		hr = InitializeTexVP(FmtParams, origW, origH);
 		if (SUCCEEDED(hr)) {
 			SetShaderConvertColorParams();
 			SetShaderLuminanceParams();
+			if (m_bSdrMeasureActive && m_Dovi.bValid) {
+				SetDolbyVisionDynamicParams();
+			}
 		}
 	}
 
@@ -2875,7 +2893,10 @@ HRESULT CDX11VideoProcessor::CopySample(IMediaSample* pSample)
 					SetShaderLuminanceParams(); // the curve is built from the levels in the RPU
 				}
 
-				if (m_D3D11VP.IsReady()) {
+				const bool enableDoviAutoTone = doviStateChanged && m_iSdrToneMappingCurve == SDRCurve_SKIVAutoTone
+					&& m_bConvertToSdr && !m_bSdrMeasureActive
+					&& !(m_bHdrPassthroughSupport && (m_bHdrPassthrough || m_bHdrLocalToneMapping));
+				if (m_D3D11VP.IsReady() || enableDoviAutoTone) {
 					InitMediaType(&m_pFilter->m_inputMT);
 				}
 				else if (doviStateChanged) {
@@ -3336,7 +3357,7 @@ HRESULT CDX11VideoProcessor::UpdateConvertColorShader(bool captureSdr)
 
 	if (convertType == SHADER_CONVERT_TO_SDR && MeasureSkivLuminance()) {
 		// Leave the PQ signal in the RGB intermediate for measurement and the correction pass.
-		convertType = SHADER_CONVERT_TO_PQ;
+		convertType = SHADER_CONVERT_TO_PQ_FOR_SDR;
 	}
 
 	MediaSideDataDOVIMetadata* pDOVIMetadata = m_Dovi.bValid ? &m_Dovi.msd : nullptr;
@@ -4375,22 +4396,23 @@ void CDX11VideoProcessor::Configure(const Settings_t& config)
 		m_iHdrToggleDisplay = config.iHdrToggleDisplay;
 	}
 
+	const bool wasAutoToneActive = m_bSdrMeasureActive && m_iSdrToneMappingCurve == SDRCurve_SKIVAutoTone;
 	const bool changeSdrCurve = config.iSdrToneMappingCurve != m_iSdrToneMappingCurve;
+	const bool changeSdrMethod = ((config.iSdrToneMappingType != SDRTM_Fixed) != m_bSdrToneMapping)
+		|| ((config.iSdrToneMappingType == SDRTM_Measured) != m_bSdrMeasurePeak);
 	m_iSdrToneMappingCurve = config.iSdrToneMappingCurve;
-	if ((config.iSdrToneMappingType != SDRTM_Fixed) != m_bSdrToneMapping) {
+	if (changeSdrMethod) {
 		m_bSdrToneMapping = config.iSdrToneMappingType != SDRTM_Fixed;
-		changeHDR = true; // the conversion shader carries the curve
-	}
-	if ((config.iSdrToneMappingType == SDRTM_Measured) != m_bSdrMeasurePeak) {
 		m_bSdrMeasurePeak = config.iSdrToneMappingType == SDRTM_Measured;
-		changeHDR = true; // picks the measuring variant of the conversion shader, or not
+		changeHDR = true;
 	}
 	// read every frame by the measurement, so nothing needs rebuilding
 	m_iSdrPeakWindowMs = config.iSdrPeakWindowMs;
 	m_iSdrPeakFloorNits = config.iSdrPeakFloorNits;
 	m_bSdrPeakSceneCuts = config.bSdrPeakSceneCuts;
 
-	if (config.bConvertToSdr != m_bConvertToSdr) {
+	const bool changeConvertToSdr = config.bConvertToSdr != m_bConvertToSdr;
+	if (changeConvertToSdr) {
 		m_bConvertToSdr = config.bConvertToSdr;
 		if (SourceIsHDR()) {
 			if (m_D3D11VP.IsReady()) {
@@ -4425,8 +4447,11 @@ void CDX11VideoProcessor::Configure(const Settings_t& config)
 
 	// apply new settings
 
-	const bool reloadSdr = changeSdrCurve && m_bConvertToSdr && SourceIsHDR()
-		&& !(m_bHdrPassthroughSupport && (m_bHdrPassthrough || m_bHdrLocalToneMapping));
+	const bool convertToSdr = m_bConvertToSdr && !(m_bHdrPassthroughSupport && (m_bHdrPassthrough || m_bHdrLocalToneMapping));
+	const bool updateAutoTone = m_iSdrToneMappingCurve == SDRCurve_SKIVAutoTone &&
+		(changeSdrMethod || changeConvertToSdr || (changeHDR && !wasAutoToneActive));
+	const bool reloadSdr = SourceIsHDR() &&
+		(convertToSdr ? (changeSdrCurve || updateAutoTone) : wasAutoToneActive);
 	if (changeWindow) {
 		ReleaseSwapChain();
 		EXECUTE_ASSERT(S_OK == m_pFilter->Init(true));
@@ -4791,7 +4816,11 @@ void CDX11VideoProcessor::UpdateStatsStatic()
 			} else if (m_bConvertToSdr) {
 				m_strStatsHDR.append(L"Convert to SDR");
 				if (m_iSdrToneMappingCurve != SDRCurve_Default) {
-					m_strStatsHDR.append(m_iSdrToneMappingCurve == SDRCurve_SKIV ? L" (SKIV)" : L" (SKIV Piecewise)");
+					if (m_iSdrToneMappingCurve == SDRCurve_SKIVAutoTone && m_bSdrMeasureActive) {
+						m_strStatsHDR.append(L" (SKIV Auto Tone)");
+					} else {
+						m_strStatsHDR.append(m_iSdrToneMappingCurve == SDRCurve_SKIV ? L" (SKIV)" : L" (SKIV Piecewise)");
+					}
 				}
 #ifndef NDEBUG
 				if (m_DoviExtensionMetadata.L2.present) {
@@ -4920,7 +4949,9 @@ HRESULT CDX11VideoProcessor::DrawStats(ID3D11Texture2D* pRenderTarget)
 			: std::min(m_fHdrSmoothedPeakNits, 10000.0f);
 		if (MeasureSkivLuminance()) {
 			const float floor = m_iSdrToneMappingCurve == SDRCurve_SKIV ? 120.0f : static_cast<float>(EffectiveSdrDisplayNits());
-			usedNits = std::clamp(m_fHdrMeasuredPeakNits, floor, 10000.0f);
+			const float metadataPeak = GetSdrToneMappingPeak();
+			const float peak = m_bSdrMeasurePeak ? m_fHdrMeasuredPeakNits : (metadataPeak > 0.0f ? metadataPeak : 1000.0f);
+			usedNits = std::clamp(peak, floor, 10000.0f);
 		}
 		str += std::format(L"\nHDR measured  : frame peak {:.0f}, used {:.0f} nits", m_fHdrMeasuredPeakNits, usedNits);
 	}

@@ -7,6 +7,7 @@ cbuffer PS_PARAMETERS : register(b0)
     float LuminanceScale;
     float param2; // the content peak in nits, 0 for Fixed
     float sdrCurve;
+    float measureFlags; // bit 0: use measured peak; bit 1: VP input is HLG
 };
 
 #ifdef MEASURED
@@ -18,6 +19,9 @@ StructuredBuffer<float4> measured : register(t1);
 
 #include "../convert/conv_matrix.hlsl"
 #include "../convert/st2084.hlsl"
+#ifdef MEASURED
+#include "../convert/hlg.hlsl"
+#endif
 #include "../convert/hdr_tone_mapping.hlsl"
 #include "../convert/colorspace_gamut_conversion.hlsl"
 #include "../convert/hdr_tone_mapping_spline.hlsl"
@@ -40,16 +44,27 @@ float4 main(PS_INPUT input) : SV_Target
 
     // PQ to Linear
     color = saturate(color);
-    color = ST2084ToLinear(color, LuminanceScale);
+#ifdef MEASURED
+    [branch]
+    if ((uint)measureFlags & 2) {
+        color.rgb = HLGtoLinear(color.rgb) * (LuminanceScale / 10000.0f);
+    } else
+#endif
+    {
+        color = ST2084ToLinear(color, LuminanceScale);
+    }
 
 #ifdef MEASURED
     float contentNits = param2;
     // SKIV uses the frame's luminance percentile before temporal smoothing and flooring.
     const bool skiv = sdrCurve > 0.5f;
     const float peak = skiv ? measured[1].x : measured[1].z;
-    if (peak > 0.0f)
+    if (((uint)measureFlags & 1) && peak > 0.0f)
         contentNits = skiv ? peak : clamp(peak, 10000.0f / LuminanceScale + 1.0f, 10000.0f);
-    color.rgb = ConvertHdrToSdr(color.rgb, LuminanceScale, contentNits, convert_matrix_2020_to_709, sdrCurve);
+    const float2 autoTone = sdrCurve > 2.5f ? measured[2].zw : float2(0.0f, 0.0f);
+    if (autoTone.x > 0.0f && ((uint)measureFlags & 1) && peak > 0.0f)
+        contentNits *= SkivAutoToneGain(contentNits, autoTone);
+    color.rgb = ConvertHdrToSdr(color.rgb, LuminanceScale, contentNits, convert_matrix_2020_to_709, sdrCurve, autoTone);
 #else
     color.rgb = ConvertHdrToSdr(color.rgb, LuminanceScale, param2, convert_matrix_2020_to_709, sdrCurve);
 #endif

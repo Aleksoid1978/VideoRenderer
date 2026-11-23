@@ -20,7 +20,7 @@
 //
 // state[0] = { peak (PQ), smoothed average (PQ), initialized, smoothed min (PQ) }
 // state[1] = { raw peak (nits), raw average (nits), peak (nits, floored), smoothed average (nits) }
-// state[2] = { raw min (nits), smoothed min (nits), 0, 0 }
+// state[2] = { raw min (nits), smoothed min (nits), auto tone strength (EV), auto tone center (PQ) }
 // state[3] = { pending cut (PQ), pending count, 0, 0 }
 // state[4] = { window write position, frames in the window, smoothed mean of PQ, 0 }
 // state[5 ...] = the window, one frame peak in nits per element (x)
@@ -44,7 +44,8 @@ cbuffer ResolveConstants : register(b0)
 	float peakFraction;  // share of pixels allowed to be brighter than the reported peak
 	float windowTime;    // seconds of frame peaks that are averaged, 0 for the fast and slow peaks
 	float peakFloor;     // nits, the smoothed peak is never reported lower than this
-	float2 padding;
+	float sdrWhiteNits; // 0 when the curve does not use auto midtones
+	float padding;
 };
 
 groupshared uint gsCount[GROUP_SIZE];
@@ -121,6 +122,29 @@ void main(uint tid : SV_GroupIndex)
 	const float avgNits = weightedSum / pixels;
 	const float avgPQ = LinearToST2084(avgNits, 10000.0f).x;
 	const float meanPQ = weightedSumPQ / pixels;
+	float2 autoTone = 0.0f;
+	if (sdrWhiteNits > 0.0f) {
+		const float whitePQ = LinearToST2084(sdrWhiteNits, 10000.0f).x;
+		const float shoulderPQ = LinearToST2084(0.5f * sdrWhiteNits, 10000.0f).x;
+		const float binScale = (float)(HIST_BINS - 1);
+		const uint firstBin = (uint)(shoulderPQ * binScale) + 1;
+		uint hdrPixels = 0;
+		float excessPQ = 0.0f;
+		for (uint b = firstBin; b < HIST_BINS; b++) {
+			const float p = b / binScale;
+			const uint n = gsBin[b];
+			if (p > whitePQ) {
+				hdrPixels += n;
+			}
+			excessPQ += n * (p - shoulderPQ);
+		}
+		const float hdrGate = smoothstep(0.01f, 0.08f, (float)hdrPixels / pixels);
+		const float daylightGate = smoothstep(0.395f, 0.470f, meanPQ);
+		const float pressure = sqrt(saturate(excessPQ / (pixels * 0.085f)));
+		const float strength = 1.20f * hdrGate * daylightGate * pressure;
+		const float center = clamp(0.52f + 0.55f * (meanPQ - 0.43f), 0.52f, 0.60f);
+		autoTone = float2(strength > 1e-4f ? strength : 0.0f, center);
+	}
 
 	float4 s = state[0];
 	float4 cut = state[3];
@@ -189,7 +213,7 @@ void main(uint tid : SV_GroupIndex)
 	state[1] = float4(peakNits, avgNits,
 					  max(ST2084ToLinear(s.x, 10000.0f).x, peakFloor),
 					  ST2084ToLinear(s.y, 10000.0f).x);
-	state[2] = float4(minNits, ST2084ToLinear(s.w, 10000.0f).x, 0.0f, 0.0f);
+	state[2] = float4(minNits, ST2084ToLinear(s.w, 10000.0f).x, autoTone);
 	state[3] = cut;
 	state[STATE_HEAD - 1] = win;
 }

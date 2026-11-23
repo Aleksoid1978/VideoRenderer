@@ -8,6 +8,7 @@
 //
 // SKIV measures linear BT.2020 luminance instead, binned on the same PQ scale.
 #include "../convert/conv_matrix.hlsl"
+#include "../convert/hlg.hlsl"
 #include "../convert/st2084.hlsl"
 
 static const float4x4 fixBt2020 = mul(ycbcr2020nc_rgb, rgb_ycbcr709);
@@ -26,7 +27,8 @@ cbuffer MeasureConstants : register(b0)
 	uint2 rectSize;
 	uint measureLuminance;
 	uint fixVpColors;
-	uint2 padding;
+	uint inputHlg;
+	uint padding;
 };
 
 groupshared uint gsHist[HIST_BINS];
@@ -52,7 +54,8 @@ void main(uint3 groupId : SV_GroupID, uint3 threadId : SV_GroupThreadID, uint gr
 				float m = max(c.r, max(c.g, c.b));
 				if (measureLuminance) {
 					const float4 pqRgb = fixVpColors ? mul(fixBt2020, source) : source;
-					const float3 linearRgb = ST2084ToLinear(saturate(pqRgb), 1.0f).rgb;
+					const float4 code = saturate(pqRgb);
+					const float3 linearRgb = inputHlg ? HLGtoLinear(code.rgb) / 10000.0f : ST2084ToLinear(code, 1.0f).rgb;
 					const float y = dot(linearRgb, float3(0.2627002f, 0.6779981f, 0.0593017f));
 					m = LinearToST2084(y, 1.0f).x;
 				}

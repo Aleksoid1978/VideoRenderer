@@ -318,6 +318,7 @@ HRESULT CVRMainPPage::OnActivate()
 	ComboBox_AddStringData(m_hWnd, IDC_COMBO_SDRCURVE, L"Default", SDRCurve_Default);
 	ComboBox_AddStringData(m_hWnd, IDC_COMBO_SDRCURVE, L"SKIV", SDRCurve_SKIV);
 	ComboBox_AddStringData(m_hWnd, IDC_COMBO_SDRCURVE, L"SKIV Piecewise", SDRCurve_SKIVPiecewise);
+	ComboBox_AddStringData(m_hWnd, IDC_COMBO_SDRCURVE, L"SKIV Auto Tone", SDRCurve_SKIVAutoTone);
 
 	SetControls();
 
@@ -348,7 +349,9 @@ HRESULT CVRMainPPage::OnActivate()
 		L"Measured uses the frame peak when available. For SKIV on D3D11 PQ, it uses the 99.94th percentile of frame luminance.");
 	AddHint(IDC_COMBO_SDRCURVE,
 		L"SKIV curves use a fixed SDR white of 203 nits.\n"
-		L"SKIV Piecewise starts compressing above 50% of SDR white.");
+		L"SKIV Piecewise starts compressing above 50% of SDR white.\n"
+		L"SKIV Auto Tone gently dims midtones in bright HDR scenes.\n"
+		L"Auto Tone requires Direct3D 11 feature level 11.0. Other devices use SKIV Piecewise.");
 	AddHint(IDC_COMBO_DVTM,
 		L"Tone mapping method for Dolby Vision\n"
 		"with dynamic metadata.\n"

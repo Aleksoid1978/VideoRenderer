@@ -614,7 +614,8 @@ HRESULT GetShaderConvertColor(
 	const bool bBT2020Primaries = (exFmt.VideoPrimaries == MFVideoPrimaries_BT2020);
 	const bool bConvertHDRtoSDR = (convertType == SHADER_CONVERT_TO_SDR && (exFmt.VideoTransferFunction == MFVideoTransFunc_2084 || exFmt.VideoTransferFunction == MFVideoTransFunc_HLG || pDoviMetadata));
 	const bool bApplyHLG = (exFmt.VideoTransferFunction == MFVideoTransFunc_HLG && !pDoviMetadata);
-	const bool bConvertHLGtoPQ = (convertType == SHADER_CONVERT_TO_PQ && bApplyHLG);
+	const bool bPqForSdr = convertType == SHADER_CONVERT_TO_PQ_FOR_SDR;
+	const bool bConvertHLGtoPQ = ((convertType == SHADER_CONVERT_TO_PQ || bPqForSdr) && bApplyHLG);
 
 	if (bApplyHLG) {
 		hr = GetDataFromResource(data, size, IDF_HLSL_HLG);
@@ -903,6 +904,11 @@ HRESULT GetShaderConvertColor(
 			"color.rgb = HLGtoLinear(color.rgb);\n"
 			"color = LinearToST2084(color, 10000.0);\n"
 		);
+	}
+	else if (bPqForSdr) {
+		if (pDoviMetadata && bDX11) {
+			code.append("color = saturate(color);\nif (L2Enabled) color = DolbyVisionTrims(color);\n");
+		}
 	}
 	else if (bBT2020Primaries) {
 		std::string toLinear;

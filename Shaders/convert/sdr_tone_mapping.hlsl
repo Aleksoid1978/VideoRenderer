@@ -78,14 +78,33 @@ float3 ToneMappingSkiv(float3 rgb, float peakNits, float sdrWhiteNits, bool piec
     return clamp(result * (piecewise ? 1.0f : sdrWhiteNits / 80.0f), 0.0f, sdrWhiteNits);
 }
 
+float SkivAutoToneGain(float nits, float2 autoTone)
+{
+	const float p = LinearToST2084(clamp(nits, 0.0f, 10000.0f), 10000.0f).x;
+	const float center = autoTone.y;
+	const float high = clamp(center + 0.26f, 0.78f, 0.86f);
+	const float weight = p < center ? smoothstep(0.25f, center, p) : 1.0f - smoothstep(center, high, p);
+	return exp2(-autoTone.x * weight);
+}
+
 // RGB is relative to SDR white. Curve values match SDRCurve_* in IVideoRenderer.h.
-float3 ConvertHdrToSdr(float3 rgb, float luminanceScale, float contentNits, float3x3 toDisplay, float curve)
+float3 ConvertHdrToSdr(float3 rgb, float luminanceScale, float contentNits, float3x3 toDisplay, float curve, float2 autoTone)
 {
 	[branch]
 	if (curve > 0.5f) {
 		const float displayNits = 10000.0f / luminanceScale;
+		if (curve > 2.5f && autoTone.x > 0.0f) {
+			rgb = max(rgb, 0.0f);
+			const float y = dot(rgb, float3(0.2627002f, 0.6779981f, 0.0593017f));
+			rgb *= SkivAutoToneGain(y * displayNits, autoTone);
+		}
 		const float peakNits = contentNits > 0.0f ? contentNits : 1000.0f;
 		return ToneMappingSkiv(rgb * displayNits, peakNits, displayNits, curve > 1.5f) / displayNits;
 	}
 	return ToneMappingSdr(rgb, luminanceScale, contentNits, toDisplay);
+}
+
+float3 ConvertHdrToSdr(float3 rgb, float luminanceScale, float contentNits, float3x3 toDisplay, float curve)
+{
+	return ConvertHdrToSdr(rgb, luminanceScale, contentNits, toDisplay, curve, float2(0.0f, 0.0f));
 }

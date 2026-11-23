@@ -103,6 +103,7 @@ enum : int {
 	SDRCurve_Default = 0,
 	SDRCurve_SKIV,
 	SDRCurve_SKIVPiecewise,
+	SDRCurve_SKIVAutoTone,
 	SDRCurve_COUNT
 };
 
