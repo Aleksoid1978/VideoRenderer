@@ -125,8 +125,6 @@ void CD3D11VP::ReleaseVideoDevice()
 	m_pVideoDevice.Release();
 	m_VendorId = 0;
 
-	m_bDeintDoublePossible = false;
-
 	m_bConvSupportedG2084 = FALSE;
 }
 
@@ -411,6 +409,7 @@ void CD3D11VP::ReleaseVideoProcessor()
 	m_srcWidth    = 0;
 	m_srcHeight   = 0;
 
+	m_bDeintDoublePossible = false;
 	//m_bInterlaced = false;
 
 	ResetFrameOrder();
