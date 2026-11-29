@@ -334,6 +334,11 @@ BOOL CDXVA2VP::CreateDXVA2VPDevice(const GUID& devguid, const DXVA2_VideoDesc& v
 		}
 #endif
 
+	m_bDeintDoublePossible = m_DXVA2VPcaps.DeinterlaceTechnology & // check all deinterlacing types except Inverse Telecine
+		(DXVA2_DeinterlaceTech_BOBLineReplicate | DXVA2_DeinterlaceTech_BOBVerticalStretch | DXVA2_DeinterlaceTech_BOBVerticalStretch4Tap
+		| DXVA2_DeinterlaceTech_MedianFiltering | DXVA2_DeinterlaceTech_EdgeFiltering
+		| DXVA2_DeinterlaceTech_FieldAdaptive | DXVA2_DeinterlaceTech_PixelAdaptive | DXVA2_DeinterlaceTech_MotionVectorSteered);
+
 	// Query ProcAmp ranges.
 	for (UINT i = 0; i < std::size(m_DXVA2ProcAmpRanges); i++) {
 		if (m_DXVA2VPcaps.ProcAmpControlCaps & (1 << i)) {
@@ -547,9 +552,19 @@ void CDXVA2VP::ReleaseVideoProcessor()
 	m_DXVA2VPcaps = {};
 	m_NumRefSamples = 1;
 
+	m_bDeintDoublePossible = false;
+
 	m_srcFormat   = D3DFMT_UNKNOWN;
 	m_srcWidth    = 0;
 	m_srcHeight   = 0;
+}
+
+BOOL CDXVA2VP::IsReady()
+{
+	if (m_pDXVA2_VP) {
+		return (m_bDeintDoublePossible) ? 2 : 1;
+	}
+	return FALSE;
 }
 
 HRESULT CDXVA2VP::AddMediaSampleAndSurface(IMediaSample* pSample, IDirect3DSurface9* pSurface, const UINT frameNum, const DXVA2_SampleFormat sampleFmt)

@@ -215,6 +215,8 @@ private:
 	DXVA2_ValueRange m_DXVA2ProcAmpRanges[4] = {};
 	bool m_bUpdateFilters = false;
 
+	bool m_bDeintDoublePossible = false;
+
 	D3DFORMAT m_srcFormat = D3DFMT_UNKNOWN;
 	UINT m_srcWidth    = 0;
 	UINT m_srcHeight   = 0;
@@ -234,7 +236,7 @@ public:
 		D3DFORMAT& outputFmt);
 	void ReleaseVideoProcessor();
 
-	bool IsReady() { return (m_pDXVA2_VP != nullptr); }
+	BOOL IsReady();
 	UINT GetNumRefSamples() { return m_NumRefSamples; }
 	void GetVPParams(GUID& guid, DXVA2_VideoProcessorCaps& caps) { guid = m_DXVA2VPGuid; caps = m_DXVA2VPcaps; }
 
