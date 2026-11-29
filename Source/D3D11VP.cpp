@@ -125,6 +125,8 @@ void CD3D11VP::ReleaseVideoDevice()
 	m_pVideoDevice.Release();
 	m_VendorId = 0;
 
+	m_bDeintDoublePossible = false;
+
 	m_bConvSupportedG2084 = FALSE;
 }
 
@@ -336,6 +338,11 @@ HRESULT CD3D11VP::InitVideoProcessor(
 		return hr;
 	}
 
+	m_bDeintDoublePossible = m_RateConvCaps.ProcessorCaps & // check all deinterlacing types except Blend and Inverse Telecine
+		( D3D11_VIDEO_PROCESSOR_PROCESSOR_CAPS_DEINTERLACE_BOB
+		| D3D11_VIDEO_PROCESSOR_PROCESSOR_CAPS_DEINTERLACE_ADAPTIVE
+		| D3D11_VIDEO_PROCESSOR_PROCESSOR_CAPS_DEINTERLACE_MOTION_COMPENSATION);
+
 	for (UINT i = 0; i < std::size(m_VPFilters); i++) {
 		auto& filter = m_VPFilters[i];
 		filter.support = m_VPCaps.FilterCaps & (1u << i);
@@ -510,6 +517,14 @@ void CD3D11VP::ResetFrameOrder()
 	m_bPresentFrame      = false;
 	m_nPastFrames        = 0;
 	m_nFutureFrames      = 0;
+}
+
+BOOL CD3D11VP::IsReady()
+{
+	if (m_pVideoProcessor) {
+		return (m_bDeintDoublePossible) ? 2 : 1;
+	}
+	return FALSE;
 }
 
 void CD3D11VP::GetVPParams(D3D11_VIDEO_PROCESSOR_CAPS& caps, UINT& rateConvIndex, D3D11_VIDEO_PROCESSOR_RATE_CONVERSION_CAPS& rateConvCaps)

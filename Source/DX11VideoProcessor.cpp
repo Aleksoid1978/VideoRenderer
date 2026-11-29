@@ -2555,7 +2555,7 @@ HRESULT CDX11VideoProcessor::CopySample(IMediaSample* pSample)
 					} else {
 						m_SampleFormat = D3D11_VIDEO_FRAME_FORMAT_INTERLACED_BOTTOM_FIELD_FIRST; // Bottom-field first
 					}
-					m_bDoubleFrames = m_iVPDeinterlacing && m_bDeintDouble && m_D3D11VP.IsReady();
+					m_bDoubleFrames = m_iVPDeinterlacing && m_bDeintDouble && m_D3D11VP.IsReady() == 2;
 				}
 			}
 		}
