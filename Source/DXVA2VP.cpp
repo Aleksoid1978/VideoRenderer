@@ -420,7 +420,15 @@ HRESULT CDXVA2VP::InitVideoProcessor(
 	CheckPointer(m_pDXVA2_VPService, E_FAIL);
 
 	ReleaseVideoProcessor();
-	HRESULT hr = S_OK;
+
+	if (m_VendorId == PCIV_NVIDIA && inputFmt == D3DFMT_YUY2) {
+		DLog(L"CDXVA2VP::InitVideoProcessor() : YUY2 input is broken on Nvidia");
+		return E_FAIL;
+	}
+	if (m_VendorId != PCIV_INTEL && (inputFmt == D3DFMT_X8R8G8B8 || inputFmt == D3DFMT_A8R8G8B8)) {
+		DLog(L"CDXVA2VP::InitVideoProcessor() : RGB input is not supported");
+		return E_FAIL;
+	}
 
 	// Initialize the video descriptor.
 	DXVA2_VideoDesc videodesc = {};
@@ -441,7 +449,7 @@ HRESULT CDXVA2VP::InitVideoProcessor(
 	// Query the video processor GUID.
 	UINT count;
 	GUID* guids = nullptr;
-	hr = m_pDXVA2_VPService->GetVideoProcessorDeviceGuids(&videodesc, &count, &guids);
+	HRESULT hr = m_pDXVA2_VPService->GetVideoProcessorDeviceGuids(&videodesc, &count, &guids);
 	if (FAILED(hr)) {
 		DLog(L"CDXVA2VP::InitVideoProcessor() : GetVideoProcessorDeviceGuids() failed with error {}", HR2Str(hr));
 		return hr;
