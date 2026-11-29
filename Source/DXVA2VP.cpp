@@ -425,25 +425,17 @@ HRESULT CDXVA2VP::InitVideoProcessor(
 		DLog(L"CDXVA2VP::InitVideoProcessor() : YUY2 input is broken on Nvidia");
 		return E_FAIL;
 	}
-	if (m_VendorId != PCIV_INTEL && (inputFmt == D3DFMT_X8R8G8B8 || inputFmt == D3DFMT_A8R8G8B8)) {
-		DLog(L"CDXVA2VP::InitVideoProcessor() : RGB input is not supported");
-		return E_FAIL;
-	}
 
 	// Initialize the video descriptor.
 	DXVA2_VideoDesc videodesc = {};
-	videodesc.SampleWidth = width;
+	videodesc.SampleWidth  = width;
 	videodesc.SampleHeight = height;
 	//videodesc.SampleFormat.value = m_srcExFmt.value; // do not need to fill it here
 	videodesc.SampleFormat.SampleFormat = deinterlacing ? DXVA2_SampleFieldInterleavedOddFirst : DXVA2_SampleProgressiveFrame;
-	if (inputFmt == D3DFMT_X8R8G8B8 || inputFmt == D3DFMT_A8R8G8B8) {
-		videodesc.Format = D3DFMT_YUY2; // hack
-	} else {
-		videodesc.Format = inputFmt;
-	}
-	videodesc.InputSampleFreq.Numerator = 60;
+	videodesc.Format = inputFmt;
+	videodesc.InputSampleFreq.Numerator   = 60;
 	videodesc.InputSampleFreq.Denominator = 1;
-	videodesc.OutputFrameFreq.Numerator = 60;
+	videodesc.OutputFrameFreq.Numerator   = 60;
 	videodesc.OutputFrameFreq.Denominator = 1;
 
 	// Query the video processor GUID.
