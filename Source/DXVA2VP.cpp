@@ -334,11 +334,6 @@ BOOL CDXVA2VP::CreateDXVA2VPDevice(const GUID& devguid, const DXVA2_VideoDesc& v
 		}
 #endif
 
-	m_bDeintDoublePossible = m_DXVA2VPcaps.DeinterlaceTechnology & // check all deinterlacing types except Inverse Telecine
-		(DXVA2_DeinterlaceTech_BOBLineReplicate | DXVA2_DeinterlaceTech_BOBVerticalStretch | DXVA2_DeinterlaceTech_BOBVerticalStretch4Tap
-		| DXVA2_DeinterlaceTech_MedianFiltering | DXVA2_DeinterlaceTech_EdgeFiltering
-		| DXVA2_DeinterlaceTech_FieldAdaptive | DXVA2_DeinterlaceTech_PixelAdaptive | DXVA2_DeinterlaceTech_MotionVectorSteered);
-
 	// Query ProcAmp ranges.
 	for (UINT i = 0; i < std::size(m_DXVA2ProcAmpRanges); i++) {
 		if (m_DXVA2VPcaps.ProcAmpControlCaps & (1 << i)) {
@@ -501,6 +496,11 @@ HRESULT CDXVA2VP::InitVideoProcessor(
 	}
 
 	outputFmt = TestOutputFmt;
+
+	m_bDeintDoublePossible = m_DXVA2VPcaps.DeinterlaceTechnology & // check all deinterlacing types except Inverse Telecine
+		( DXVA2_DeinterlaceTech_BOBLineReplicate | DXVA2_DeinterlaceTech_BOBVerticalStretch | DXVA2_DeinterlaceTech_BOBVerticalStretch4Tap
+		| DXVA2_DeinterlaceTech_MedianFiltering | DXVA2_DeinterlaceTech_EdgeFiltering
+		| DXVA2_DeinterlaceTech_FieldAdaptive | DXVA2_DeinterlaceTech_PixelAdaptive | DXVA2_DeinterlaceTech_MotionVectorSteered );
 
 	m_NumRefSamples = 1 + m_DXVA2VPcaps.NumBackwardRefSamples;
 	if (deinterlacing == DEINT_HackFutureFrames) {
