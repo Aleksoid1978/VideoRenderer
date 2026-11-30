@@ -51,6 +51,8 @@ public:
 	~CVideoRendererInputPin() = default;
 
 	bool FrameInVideoMem() { return m_bDXVA || m_bD3D11; }
+	// The upstream filter delivers in buffers from our allocator (set by NotifyAllocator).
+	bool UsesCustomAllocator();
 
 	// CUnknown
 	DECLARE_IUNKNOWN
