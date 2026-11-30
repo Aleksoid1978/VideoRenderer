@@ -270,16 +270,6 @@ BOOL CDXVA2VP::CreateDXVA2VPDevice(const GUID& devguid, const DXVA2_VideoDesc& v
 		DLog(L"CDXVA2VP::CreateDXVA2VPDevice() : GetVideoProcessorCaps() failed with error {}", HR2Str(hr));
 		return FALSE;
 	}
-	if (preferredDeintTech) {
-		if (!(m_DXVA2VPcaps.DeinterlaceTechnology & preferredDeintTech)) {
-			DLog(L"CDXVA2VP::CreateDXVA2VPDevice() : skip this device, need improved deinterlacing");
-			return FALSE;
-		}
-		if (m_DXVA2VPcaps.NumForwardRefSamples > 0) {
-			DLog(L"CDXVA2VP::CreateDXVA2VPDevice() : skip this device, ForwardRefSamples are not supported");
-			return FALSE;
-		}
-	}
 	// Check to see if the device is hardware device.
 	if (!(m_DXVA2VPcaps.DeviceCaps & DXVA2_VPDev_HardwareDevice)) {
 		DLog(L"CDXVA2VP::CreateDXVA2VPDevice() : The DXVA2 device isn't a hardware device");
@@ -290,6 +280,16 @@ BOOL CDXVA2VP::CreateDXVA2VPDevice(const GUID& devguid, const DXVA2_VideoDesc& v
 	if ((m_DXVA2VPcaps.VideoProcessorOperations & VIDEO_REQUIED_OP) != VIDEO_REQUIED_OP) {
 		DLog(L"CDXVA2VP::CreateDXVA2VPDevice() : The DXVA2 device doesn't support the YUV2RGB & Stretch operations");
 		return FALSE;
+	}
+	if (preferredDeintTech) {
+		if (!(m_DXVA2VPcaps.DeinterlaceTechnology & preferredDeintTech)) {
+			DLog(L"CDXVA2VP::CreateDXVA2VPDevice() : skip this device, need improved deinterlacing");
+			return FALSE;
+		}
+		if (m_DXVA2VPcaps.NumForwardRefSamples > 0) {
+			DLog(L"CDXVA2VP::CreateDXVA2VPDevice() : skip this device, ForwardRefSamples are not supported");
+			return FALSE;
+		}
 	}
 
 	// Finally create a video processor device.
