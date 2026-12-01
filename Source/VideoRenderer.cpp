@@ -538,6 +538,14 @@ HRESULT CMpcVideoRenderer::SetMediaType(const CMediaType *pmt)
 	return S_OK;
 }
 
+static bool IsKsProxyPin(IPin* pPin)
+{
+	// IID_IKsPin from <ksproxy.h>, which only the pins of ksproxy.ax expose
+	static const GUID IID_IKsPin_ = { 0xb61178d1, 0xa2d9, 0x11cf, { 0x9e, 0x53, 0x00, 0xaa, 0x00, 0xa2, 0x16, 0xa1 } };
+	CComPtr<IUnknown> pKsPin;
+	return SUCCEEDED(pPin->QueryInterface(IID_IKsPin_, (void**)&pKsPin));
+}
+
 void CMpcVideoRenderer::ProposeNewMediaType()
 {
 	CAutoLock cVideoLock(&m_InterfaceLock);
@@ -549,6 +557,13 @@ void CMpcVideoRenderer::ProposeNewMediaType()
 	std::unique_ptr<CMediaType> pMT = std::move(m_pProposedMT);
 
 	IPin* pConnected = m_pInputPin->GetConnected();
+	if (pConnected && IsKsProxyPin(pConnected)) {
+		// A capture pin of a WDM device (ksproxy) can use our allocator, but the driver fills the buffers at
+		// its own stride, so the proposal can't help. And kswdmcap.ax divides by zero checking it for a
+		// device that reports CropAlignY = 0.
+		DLog(L"CMpcVideoRenderer::ProposeNewMediaType() : upstream pin is a WDM capture pin, not proposed");
+		return;
+	}
 	if (pConnected && S_OK == pConnected->QueryAccept(pMT.get())) {
 		DLog(L"CMpcVideoRenderer::ProposeNewMediaType() : upstream filter accepted new media type. QueryAccept return S_OK");
 		static_cast<CVideoRendererInputPin*>(m_pInputPin)->SetNewMediaType(*pMT);
