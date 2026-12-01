@@ -58,6 +58,10 @@ STDMETHODIMP CVideoRendererInputPin::GetAllocator(IMemAllocator **ppAllocator)
 
 	CheckPointer(ppAllocator, E_POINTER);
 
+	// The upstream filter is going to use our allocator: now the stride we want can take effect, so propose
+	// it, before the allocator is created or its buffer size is decided.
+	m_pBaseRenderer->ProposeNewMediaType();
+
 	if (m_pAllocator) {
 		// We already have an allocator, so return that one.
 		*ppAllocator = m_pAllocator;
@@ -199,6 +203,12 @@ STDMETHODIMP CVideoRendererInputPin::ActivateD3D11Decoding(ID3D11Device *pDevice
 UINT STDMETHODCALLTYPE CVideoRendererInputPin::GetD3D11AdapterIndex()
 {
 	return m_pBaseRenderer->m_VideoProcessor->GetCurrentAdapter();
+}
+
+bool CVideoRendererInputPin::UsesCustomAllocator()
+{
+	return m_pCustomAllocator && m_pAllocator
+		&& IsEqualObject(m_pAllocator, static_cast<IMemAllocator*>(m_pCustomAllocator));
 }
 
 void CVideoRendererInputPin::SetNewMediaType(const CMediaType& mt)

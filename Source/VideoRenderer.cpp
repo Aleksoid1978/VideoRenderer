@@ -495,15 +495,20 @@ HRESULT CMpcVideoRenderer::SetMediaType(const CMediaType *pmt)
 
 	auto inputPin = static_cast<CVideoRendererInputPin*>(m_pInputPin);
 	inputPin->ClearNewMediaType();
+	m_pProposedMT.reset();
 	if (!inputPin->FrameInVideoMem()) {
 		CMediaType mtNew(*pmt);
 		long ret = CalcImageSize(mtNew, true);
 
 		if (mtNew != mt) {
-			if (S_OK == m_pInputPin->GetConnected()->QueryAccept(&mtNew)) {
-				DLog(L"CMpcVideoRenderer::SetMediaType() : upstream filter accepted new media type. QueryAccept return S_OK");
-				inputPin->SetNewMediaType(mtNew);
-				m_bSetNewMediaTypeToInputPin = true;
+			// The new media type only takes effect through our allocator. Propose it when the upstream
+			// filter asks for our allocator (GetAllocator), or now if it already uses it (reconnection).
+			// A filter that passes its own buffers through, like the Smart Tee preview pin of a capture
+			// graph, never gets the proposal: it can't use it, and kswdmcap.ax divides by zero checking
+			// it for a capture device that reports CropAlignY = 0.
+			m_pProposedMT.reset(new CMediaType(mtNew));
+			if (inputPin->UsesCustomAllocator()) {
+				ProposeNewMediaType();
 			}
 		}
 	}
@@ -531,6 +536,24 @@ HRESULT CMpcVideoRenderer::SetMediaType(const CMediaType *pmt)
 	m_videoAspectRatio = aspectNew;
 
 	return S_OK;
+}
+
+void CMpcVideoRenderer::ProposeNewMediaType()
+{
+	CAutoLock cVideoLock(&m_InterfaceLock);
+	CAutoLock cRendererLock(&m_RendererLock);
+
+	if (!m_pProposedMT) {
+		return;
+	}
+	std::unique_ptr<CMediaType> pMT = std::move(m_pProposedMT);
+
+	IPin* pConnected = m_pInputPin->GetConnected();
+	if (pConnected && S_OK == pConnected->QueryAccept(pMT.get())) {
+		DLog(L"CMpcVideoRenderer::ProposeNewMediaType() : upstream filter accepted new media type. QueryAccept return S_OK");
+		static_cast<CVideoRendererInputPin*>(m_pInputPin)->SetNewMediaType(*pMT);
+		m_bSetNewMediaTypeToInputPin = true;
+	}
 }
 
 HRESULT CMpcVideoRenderer::DoRenderSample(IMediaSample* pSample)

@@ -137,6 +137,10 @@ private:
 	std::atomic_bool m_bDisplayModeChanging = false;
 
 	bool m_bSetNewMediaTypeToInputPin = false;
+	std::unique_ptr<CMediaType> m_pProposedMT; // media type with the stride we want, not yet proposed upstream
+
+	// Propose m_pProposedMT to the upstream filter; called when it will use our allocator.
+	void ProposeNewMediaType();
 
 	CComPtr<ISubPicProvider>  m_pSubPicProvider;
 	CComPtr<ISubPicQueue>     m_pSubPicQueue;
