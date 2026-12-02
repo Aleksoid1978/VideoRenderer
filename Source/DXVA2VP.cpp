@@ -166,6 +166,7 @@ DXVA2_NominalRange CDXVA2VP::ProbeDestNominalRange(const D3DFORMAT inputFmt, con
 	constexpr int expanded = 214;
 	constexpr int asIs = 200;
 	const DXVA2_NominalRange candidates[] = { DXVA2_NominalRange_0_255, DXVA2_NominalRange_16_235 };
+	const CRect rect(POINT(width / 2, height / 2), SIZE(1, 1));
 	int measured[2] = { -1, -1 };
 
 	for (int i = 0; i < 2; i++) {
@@ -180,13 +181,12 @@ DXVA2_NominalRange CDXVA2VP::ProbeDestNominalRange(const D3DFORMAT inputFmt, con
 			return DXVA2_NominalRange_Unknown;
 		}
 		D3DLOCKED_RECT lr = {};
-		if (FAILED(pSys->LockRect(&lr, nullptr, D3DLOCK_READONLY))) {
+		if (FAILED(pSys->LockRect(&lr, rect, D3DLOCK_READONLY))) {
 			return DXVA2_NominalRange_Unknown;
 		}
 		// the middle of the surface, away from any edge the processor may treat differently
-		const BYTE* row = (const BYTE*)lr.pBits + (height / 2) * lr.Pitch;
-		const BYTE* px = row + (width / 2) * 4;
-		measured[i] = (px[0] + px[1] + px[2]) / 3;   // grey, so any channel would do
+		const BYTE* px = (const BYTE*)lr.pBits;
+		measured[i] = ((int)px[0] + px[1] + px[2]) / 3; // grey, so any channel would do
 		pSys->UnlockRect();
 	}
 
@@ -515,6 +515,10 @@ HRESULT CDXVA2VP::InitVideoProcessor(
 
 	// output to full range RGB
 	m_BltParams.DestFormat.NominalRange = DXVA2_NominalRange_0_255;
+
+#if _DEBUG && 0
+	const DXVA2_NominalRange probed = ProbeDestNominalRange(inputFmt, outputFmt, exFmt, width, height);
+#endif
 
 	switch (m_VendorId) {
 	case PCIV_AMDATI:
