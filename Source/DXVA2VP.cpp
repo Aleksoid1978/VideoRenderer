@@ -93,6 +93,9 @@ DXVA2_NominalRange CDXVA2VP::ProbeDestNominalRange(const D3DFORMAT inputFmt, con
 	case D3DFMT_UYVY:
 		d32 = MAKEFOURCC(c8, y8, c8, y8);
 		break;
+	case D3DFMT_AYUV:
+		d32 = MAKEFOURCC(c8, c8, y8, 0xff);
+		break;
 	default:
 		DLog(L"CDXVA2VP::ProbeDestNominalRange() : {} not supported", D3DFormatToString(inputFmt));
 		return DXVA2_NominalRange_Unknown;
@@ -433,7 +436,7 @@ HRESULT CDXVA2VP::InitVideoProcessor(
 	ReleaseVideoProcessor();
 
 	if (m_VendorId == PCIV_NVIDIA && inputFmt == D3DFMT_YUY2) {
-		DLog(L"CDXVA2VP::InitVideoProcessor() : YUY2 input is broken on Nvidia");
+		DLog(L"CDXVA2VP::InitVideoProcessor() : {} input is broken on Nvidia", D3DFormatToString(inputFmt));
 		return E_FAIL;
 	}
 
