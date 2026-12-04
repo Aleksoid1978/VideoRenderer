@@ -112,7 +112,7 @@ DXVA2_NominalRange CDXVA2VP::ProbeDestNominalRange(const D3DFORMAT inputFmt, con
 	// A render target made by the device, not by the processor service: the processor is happy to
 	// write into either, but GetRenderTargetData only reads back the device's own, which is how
 	// Process() and the HDR measurement already do it.
-	hr = pDevice->CreateRenderTarget(width, height, outputFmt, D3DMULTISAMPLE_NONE, 0, FALSE, &pOut, nullptr);
+	hr = pDevice->CreateRenderTarget(width, height, D3DFMT_X8R8G8B8, D3DMULTISAMPLE_NONE, 0, FALSE, &pOut, nullptr);
 	if (FAILED(hr)) {
 		DLog(L"CDXVA2VP::ProbeDestNominalRange() : output surface failed with error {}", HR2Str(hr));
 		return DXVA2_NominalRange_Unknown;
@@ -152,7 +152,7 @@ DXVA2_NominalRange CDXVA2VP::ProbeDestNominalRange(const D3DFORMAT inputFmt, con
 
 	pIn->UnlockRect();
 
-	if (FAILED(pDevice->CreateOffscreenPlainSurface(width, height, outputFmt, D3DPOOL_SYSTEMMEM, &pSys, nullptr))) {
+	if (FAILED(pDevice->CreateOffscreenPlainSurface(width, height, D3DFMT_X8R8G8B8, D3DPOOL_SYSTEMMEM, &pSys, nullptr))) {
 		return DXVA2_NominalRange_Unknown;
 	}
 	DXVA2_VideoSample sample = {};
