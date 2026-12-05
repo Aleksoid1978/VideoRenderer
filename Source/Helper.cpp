@@ -365,8 +365,7 @@ static const FmtConvParams_t s_FmtConvMapping[] = {
 };
 // Remarks:
 // 1. The table lists all possible formats. The real situation depends on the capabilities of the graphics card and drivers.
-// 2. We do not use DXVA2 processor for AYUV format, it works very poorly.
-// 3. The Packsize for 'v210' cannot be calculated, so it is written as 8/3 (the smallest value). This gives a value of 2, which is crash-proof when used directly.
+// 2. The Packsize for 'v210' cannot be calculated, so it is written as 8/3 (the smallest value). This gives a value of 2, which is crash-proof when used directly.
 
 const FmtConvParams_t& GetFmtConvParams(const ColorFormat_t fmt)
 {

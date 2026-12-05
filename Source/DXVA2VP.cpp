@@ -84,6 +84,7 @@ DXVA2_NominalRange CDXVA2VP::ProbeDestNominalRange(const D3DFORMAT inputFmt, con
 
 	switch (inputFmt) {
 	case D3DFMT_NV12:
+	case D3DFMT_YV12:
 	case D3DFMT_P010:
 	case D3DFMT_P016:
 		break;
@@ -100,6 +101,11 @@ DXVA2_NominalRange CDXVA2VP::ProbeDestNominalRange(const D3DFORMAT inputFmt, con
 		DLog(L"CDXVA2VP::ProbeDestNominalRange() : {} not supported", D3DFormatToString(inputFmt));
 		return DXVA2_NominalRange_Unknown;
 	}
+
+	DLog(L"CDXVA2VP::ProbeDestNominalRange() : test convert {}x{} {} {} to X8R8G8B8",
+		width, height, 
+		D3DFormatToString(inputFmt),
+		exFmt.NominalRange == DXVA2_NominalRange_0_255 ? L"full" : L"limited");
 
 	CComPtr<IDirect3DSurface9> pIn, pOut, pSys;
 	HRESULT hr = m_pDXVA2_VPService->CreateSurface(width, height, 0, inputFmt, m_DXVA2VPcaps.InputPool, 0,
@@ -138,6 +144,7 @@ DXVA2_NominalRange CDXVA2VP::ProbeDestNominalRange(const D3DFORMAT inputFmt, con
 		size_t planesize2 = 0;
 		switch (inputFmt) {
 		case D3DFMT_NV12:
+		case D3DFMT_YV12:
 			planesize1 = lrIn.Pitch * height;
 			planesize2 = planesize1 / 2;
 			memset(lrIn.pBits, y8, planesize1);
@@ -530,7 +537,7 @@ HRESULT CDXVA2VP::InitVideoProcessor(
 	// output to full range RGB
 	m_BltParams.DestFormat.NominalRange = DXVA2_NominalRange_0_255;
 
-#if _DEBUG && 0
+#if _DEBUG && 1
 	const DXVA2_NominalRange probed = ProbeDestNominalRange(inputFmt, outputFmt, exFmt, width, height);
 #endif
 
