@@ -67,11 +67,30 @@ int GetBitDepth(const D3DFORMAT format)
 //
 // It only judges 16-235 sources, where expanded is right.  A full range source keeps whatever it
 // had before, since there the right answer is the unexpanded one and this has not been measured.
-DXVA2_NominalRange CDXVA2VP::ProbeDestNominalRange(const D3DFORMAT inputFmt, const D3DFORMAT outputFmt,
-	const DXVA2_ExtendedFormat& exFmt, const UINT width, const UINT height)
+DXVA2_NominalRange CDXVA2VP::ProbeDestNominalRange(const D3DFORMAT inputD3DFmt,
+	const DXVA2_ExtendedFormat& inputExFmt, const UINT width, const UINT height)
 {
 	if (!m_pDXVA2_VP || !m_pDXVA2_VPService) {
 		return DXVA2_NominalRange_Unknown;
+	}
+
+	static DXVA2_NominalRange testedResult = DXVA2_NominalRange_Unknown;
+	{
+		static UINT      testedVendor = 0;
+		static D3DFORMAT testedD3DFmt = D3DFMT_UNKNOWN;
+		static UINT      testedExFmt  = 0;
+
+		if (m_VendorId == testedVendor && inputD3DFmt == testedD3DFmt && inputExFmt.value == testedExFmt) {
+			// this has already been tested
+			DLog(L"CDXVA2VP::ProbeDestNominalRange() : the previous result {} is used",
+				testedResult == DXVA2_NominalRange_0_255 ? L"0-255"
+				: testedResult == DXVA2_NominalRange_16_235 ? L"16-235" : L"'default'");
+			return testedResult;
+		} else {
+			testedVendor = m_VendorId;
+			testedD3DFmt = inputD3DFmt;
+			testedExFmt  = inputExFmt.value;
+		}
 	}
 
 	// Luma is Y 200, 0xC800 in the 16 bit layouts (800 of 1023 shifted up), chroma is neutral.
@@ -82,7 +101,7 @@ DXVA2_NominalRange CDXVA2VP::ProbeDestNominalRange(const D3DFORMAT inputFmt, con
 	constexpr uint16_t c16 = c8 * 256u;
 	uint32_t d32 = 0; // packet format
 
-	switch (inputFmt) {
+	switch (inputD3DFmt) {
 	case D3DFMT_NV12:
 	case D3DFMT_YV12:
 	case D3DFMT_P010:
@@ -98,17 +117,17 @@ DXVA2_NominalRange CDXVA2VP::ProbeDestNominalRange(const D3DFORMAT inputFmt, con
 		d32 = MAKEFOURCC(c8, c8, y8, 0xff);
 		break;
 	default:
-		DLog(L"CDXVA2VP::ProbeDestNominalRange() : {} not supported", D3DFormatToString(inputFmt));
+		DLog(L"CDXVA2VP::ProbeDestNominalRange() : {} not supported", D3DFormatToString(inputD3DFmt));
 		return DXVA2_NominalRange_Unknown;
 	}
 
 	DLog(L"CDXVA2VP::ProbeDestNominalRange() : test convert {}x{} {} {} to X8R8G8B8",
 		width, height, 
-		D3DFormatToString(inputFmt),
-		exFmt.NominalRange == DXVA2_NominalRange_0_255 ? L"full" : L"limited");
+		D3DFormatToString(inputD3DFmt),
+		inputExFmt.NominalRange == DXVA2_NominalRange_0_255 ? L"full" : L"limited");
 
 	CComPtr<IDirect3DSurface9> pIn, pOut, pSys;
-	HRESULT hr = m_pDXVA2_VPService->CreateSurface(width, height, 0, inputFmt, m_DXVA2VPcaps.InputPool, 0,
+	HRESULT hr = m_pDXVA2_VPService->CreateSurface(width, height, 0, inputD3DFmt, m_DXVA2VPcaps.InputPool, 0,
 		DXVA2_VideoProcessorRenderTarget, &pIn, nullptr);
 	if (FAILED(hr)) {
 		DLog(L"CDXVA2VP::ProbeDestNominalRange() : input surface failed with error {}", HR2Str(hr));
@@ -142,7 +161,7 @@ DXVA2_NominalRange CDXVA2VP::ProbeDestNominalRange(const D3DFORMAT inputFmt, con
 	else {
 		size_t planesize1 = 0;
 		size_t planesize2 = 0;
-		switch (inputFmt) {
+		switch (inputD3DFmt) {
 		case D3DFMT_NV12:
 		case D3DFMT_YV12:
 			planesize1 = lrIn.Pitch * height;
@@ -168,7 +187,7 @@ DXVA2_NominalRange CDXVA2VP::ProbeDestNominalRange(const D3DFORMAT inputFmt, con
 	DXVA2_VideoSample sample = {};
 	sample.Start = 0;
 	sample.End   = 1;
-	sample.SampleFormat = exFmt;
+	sample.SampleFormat = inputExFmt;
 	sample.SampleFormat.SampleFormat = DXVA2_SampleProgressiveFrame;
 	sample.SrcSurface = pIn;
 	sample.SrcRect = { 0, 0, (LONG)width, (LONG)height };
@@ -186,6 +205,8 @@ DXVA2_NominalRange CDXVA2VP::ProbeDestNominalRange(const D3DFORMAT inputFmt, con
 	// between the two is the only judgement here.
 	constexpr int expanded = 214;
 	constexpr int asIs = 200;
+	constexpr int mid = (expanded + asIs) / 2;
+
 	const DXVA2_NominalRange candidates[] = { DXVA2_NominalRange_0_255, DXVA2_NominalRange_16_235 };
 	const CRect rect(POINT(width / 2, height / 2), SIZE(1, 1));
 	int measured[2] = { -1, -1 };
@@ -212,16 +233,21 @@ DXVA2_NominalRange CDXVA2VP::ProbeDestNominalRange(const D3DFORMAT inputFmt, con
 	}
 
 	DXVA2_NominalRange probedDestRange = DXVA2_NominalRange_Unknown;
-
-	const int mid = (expanded + asIs) / 2;
-	const bool full0 = measured[0] > mid, full1 = measured[1] > mid;
-	if (full0 != full1) {
-		probedDestRange = full0 ? DXVA2_NominalRange_0_255 : DXVA2_NominalRange_16_235;
+	const bool expanded0 = measured[0] > mid;
+	const bool expanded1 = measured[1] > mid;
+	if (expanded0 != expanded1) { // different measurement results
+		if (inputExFmt.NominalRange == DXVA2_NominalRange_0_255) {
+			probedDestRange = !expanded0 ? DXVA2_NominalRange_0_255 : DXVA2_NominalRange_16_235;
+		} else {
+			probedDestRange = expanded0 ? DXVA2_NominalRange_0_255 : DXVA2_NominalRange_16_235;
+		}
 	}
 	DLog(L"CDXVA2VP::ProbeDestNominalRange() : asking for 0-255 gives {}, for 16-235 gives {}, using {}",
 		measured[0], measured[1],
 		probedDestRange == DXVA2_NominalRange_0_255 ? L"0-255"
 		: probedDestRange == DXVA2_NominalRange_16_235 ? L"16-235" : L"neither, keeping the default");
+
+	testedResult = probedDestRange;
 
 	return probedDestRange;
 }
@@ -537,10 +563,6 @@ HRESULT CDXVA2VP::InitVideoProcessor(
 	// output to full range RGB
 	m_BltParams.DestFormat.NominalRange = DXVA2_NominalRange_0_255;
 
-#if _DEBUG && 1
-	const DXVA2_NominalRange probed = ProbeDestNominalRange(inputFmt, outputFmt, exFmt, width, height);
-#endif
-
 	switch (m_VendorId) {
 	case PCIV_AMDATI:
 		if (exFmt.NominalRange == DXVA2_NominalRange_16_235) {
@@ -560,6 +582,13 @@ HRESULT CDXVA2VP::InitVideoProcessor(
 		// for Intel, no hack is required (and the hack doesn't change anything)
 		// Intel UHD 750 (i5-11500), driver 30.0.101.1273
 	}
+
+#if _DEBUG && 0
+	const DXVA2_NominalRange probed = ProbeDestNominalRange(inputFmt, exFmt, width, height);
+	if (probed != DXVA2_NominalRange_Unknown) {
+		m_BltParams.DestFormat.NominalRange = probed;
+	}
+#endif
 
 	m_srcFormat   = inputFmt;
 	m_srcWidth    = width;

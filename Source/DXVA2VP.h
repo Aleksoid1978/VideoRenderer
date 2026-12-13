@@ -221,8 +221,8 @@ private:
 	UINT m_srcWidth    = 0;
 	UINT m_srcHeight   = 0;
 
-	DXVA2_NominalRange ProbeDestNominalRange(const D3DFORMAT inputFmt, const D3DFORMAT outputFmt,
-		const DXVA2_ExtendedFormat& exFmt, const UINT width, const UINT height);
+	DXVA2_NominalRange ProbeDestNominalRange(const D3DFORMAT inputD3DFmt,
+		const DXVA2_ExtendedFormat& inputExFmt, const UINT width, const UINT height);
 
 	BOOL CreateDXVA2VPDevice(const GUID& devguid, const DXVA2_VideoDesc& videodesc, UINT preferredDeintTech, D3DFORMAT& outputFmt);
 
