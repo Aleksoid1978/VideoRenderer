@@ -2209,9 +2209,6 @@ BOOL CDX11VideoProcessor::InitMediaType(const CMediaType* pmt)
 			UINT resId = 0;
 			m_pCorrectionConstants.Release();
 			m_bSdrMeasureActive = false;
-			bool bTransFunc22 = m_srcExFmt.VideoTransferFunction == DXVA2_VideoTransFunc_22
-								|| m_srcExFmt.VideoTransferFunction == DXVA2_VideoTransFunc_709
-								|| m_srcExFmt.VideoTransferFunction == DXVA2_VideoTransFunc_240M;
 
 			if (m_srcExFmt.VideoTransferFunction == MFVideoTransFunc_2084 && !(m_bHdrPassthroughSupport && (m_bHdrPassthrough || m_bHdrLocalToneMapping)) && m_bConvertToSdr) {
 				if (m_bSdrToneMapping) {
@@ -2251,12 +2248,13 @@ BOOL CDX11VideoProcessor::InitMediaType(const CMediaType* pmt)
 					m_strCorrection = L"Fix BT.2020";
 				}
 			}
-			else if ((bTransFunc22 || !m_bHdrPassthroughSupport) && m_srcExFmt.VideoPrimaries == MFVideoPrimaries_BT2020) {
+			else if (m_srcExFmt.VideoPrimaries == MFVideoPrimaries_BT2020 && m_srcExFmt.VideoTransferFunction != MFVideoTransFunc_2084) {
 				resId = IDF_PS_11_FIX_BT2020;
 				m_strCorrection = L"Fix BT.2020";
 			}
 
 			if (resId) {
+				m_pPSCorrection.Release();
 				EXECUTE_ASSERT(S_OK == CreatePShaderFromResource(&m_pPSCorrection, resId));
 				DLogIf(m_pPSCorrection, L"CDX11VideoProcessor::InitMediaType() m_pPSCorrection('{}') created", m_strCorrection);
 				SetShaderLuminanceParams();

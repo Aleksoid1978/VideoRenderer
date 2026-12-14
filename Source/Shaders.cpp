@@ -913,6 +913,7 @@ HRESULT GetShaderConvertColor(
 		case DXVA2_VideoTransFunc_sRGB: toLinear = "color = pow(color, 2.2);\n"; break;
 		case DXVA2_VideoTransFunc_28:   toLinear = "color = pow(color, 2.8);\n"; break;
 		case MFVideoTransFunc_26:       toLinear = "color = pow(color, 2.6);\n"; break;
+		case MFVideoTransFunc_2020:     toLinear = "color = pow(color, 2.2);\n"; break;
 		}
 
 		if (toLinear.size()) {
