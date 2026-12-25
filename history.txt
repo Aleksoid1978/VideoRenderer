@@ -1,6 +1,14 @@
 0.11.2 dev
 ------------------------
 Fixed the display of HDR PGS subtitles.
+Improved stability in Direct3D 9 mode on some AMD graphics adapters.
+The renderer will not double frames during deinterlacing if the DXVA2 or D3D11 Video Processor does not support it.
+YUY2 support for DXVA2 VP has been disabled for Nvidia graphics cards because it causes crashes or poor quality.
+Removed the RGB hack for DXVA2 VP on Intel graphics cards.
+The renderer will not offer frame line alignment to upstream filters that do not use its allocator and to the WDM Video Capture filter.
+AYUV can now be used with DXVA2 VP.
+Fixed the display of BT.2020 SDR video.
+Fixed a hang that occurred if the construction of a DirectShow graph was interrupted.
 Recommended MPC-BE 1.9.3.7 or newer.
 
 0.11.1.2636 - 2026-10-30
