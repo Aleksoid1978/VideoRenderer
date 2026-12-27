@@ -1,4 +1,4 @@
-0.11.2 dev
+0.11.3.2674 - 2026-12-27
 ------------------------
 Fixed the display of HDR PGS subtitles.
 Improved stability in Direct3D 9 mode on some AMD graphics adapters.
